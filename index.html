@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>終極雷電突擊戰 - Roguelike Evolution</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="ui-layer">
+            <!-- 頂部經驗條 -->
+            <div id="exp-bar-container">
+                <div id="exp-bar"></div>
+                <div id="level-display">LV. 1</div>
+            </div>
+
+            <!-- HUD 介面 -->
+            <div id="hud">
+                <div class="hud-item hud-box">STAGE <span id="stage-display">1</span></div>
+                <div class="hud-item hud-box">SCORE: <span id="score">0</span></div>
+                <div class="hud-item hud-box">HP: <span id="lives">❤️❤️❤️</span></div>
+                <div class="hud-item hud-box" id="weapon-display">WEAPON: <span id="weapon-type" style="color: #ffff00">SPREAD</span> <span id="weapon-level">Lv.1</span></div>
+                <div class="hud-item hud-box" id="auto-display" style="cursor: pointer; color: #aaa;" onclick="toggleAutoMode()">AUTO: OFF (F)</div>
+                <div class="hud-item hud-box">ENERGY: 
+                    <div style="display:inline-block; width:100px; height:8px; border:1px solid #444; vertical-align:middle; margin-left:5px;">
+                        <div id="energy-bar" style="width:0%; height:100%; background:linear-gradient(90deg, #ff007f, #ffcc00); box-shadow:0 0 10px #ff007f;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="boss-ui" class="hidden">
+                <div id="boss-name">TITAN OMEGA</div>
+                <div id="boss-hp-bar-container">
+                    <div id="boss-hp-bar"></div>
+                </div>
+            </div>
+            
+            <div id="start-screen" class="screen active">
+                <h1 class="glitch-text" data-text="終極雷電">終極雷電</h1>
+                <p>按下鍵盤 [ F ] 鍵或是點擊左上角，可啟動/關閉自動狩獵 AI</p>
+                <p>按下鍵盤 [ 空白鍵 ] 可施放毀滅性終極大招 (需集滿能量)！</p>
+                <p>子彈為全自動連發！請專心操控戰機與收集寶石即可</p>
+                <div class="legend">
+                    <p style="color:#00ffff; font-weight:bold;">✨ 擊殺敵軍掉落經驗星鑽，打機率掉落🧲磁鐵或💣炸彈</p>
+                    <p style="color:#ffcc00; font-weight:bold;">🔼 升級時會出現三選一天賦卡牌，最高解鎖 Lv.6 覺醒！</p>
+
+                </div>
+                <button id="start-btn">開始第一關</button>
+            </div>
+
+            <!-- Roguelike 升級 UI -->
+            <div id="level-up-screen" class="screen">
+                <h2 style="color: #66fcf1; font-size: 3vw; margin-bottom: 40px;">機體升級 LEVEL UP</h2>
+                <div id="cards-container">
+                    <!-- 卡牌會由 JS 動態生成 -->
+                </div>
+            </div>
+
+            <div id="game-over-screen" class="screen">
+                <h2>戰機墜毀</h2>
+                <p>抵達階段: STAGE <span id="final-stage">1</span></p>
+                <p>最終分數: <span id="final-score">0</span></p>
+                <button id="restart-btn" class="retry-btn">重新挑戰</button>
+            </div>
+
+            <div id="victory-screen" class="screen">
+                <h2 class="victory-text">銀河救星！</h2>
+                <p>您成功清剿了虛空要塞的威脅！</p>
+                <p>最終分數: <span id="victory-score">0</span></p>
+                <button id="victory-restart-btn" class="retry-btn">再次挑戰</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
