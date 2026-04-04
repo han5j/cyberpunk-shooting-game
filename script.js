@@ -1,5 +1,6 @@
 /**
- * 終極雷電突擊戰 - 3A 等級視覺翻新與 AI 修復版
+ * 虛空收割者：天頂突擊 - Void Harvester
+ * 3A 等級視覺翻新與 AI 修復版
  */
 
 const canvas = document.getElementById('gameCanvas');
@@ -15,6 +16,131 @@ const weaponLevelElement = document.getElementById('weapon-level');
 const expBar = document.getElementById('exp-bar');
 const levelDisplay = document.getElementById('level-display');
 const stageDisplay = document.getElementById('stage-display');
+
+// ==========================================
+// 放置養成系統與存檔 Persistence
+// ==========================================
+let savedData = JSON.parse(localStorage.getItem('cyberpunk_save')) || {
+    quantumChips: 0,
+    maxStage: 1,
+    lastOffline: Date.now(),
+    drones: { pulse: 0, aegis: 0, collector: 0 },
+    activeDrones: { pulse: true, aegis: true, collector: true }
+};
+if(!savedData.drones) savedData.drones = { pulse: 0, aegis: 0, collector: 0 };
+if(!savedData.activeDrones) savedData.activeDrones = { pulse: true, aegis: true, collector: true };
+let quantumChips = savedData.quantumChips;
+let maxCompletedStage = savedData.maxStage;
+let droneLevels = savedData.drones;
+let activeDrones = savedData.activeDrones;
+
+function checkOfflineIncome() {
+    let now = Date.now();
+    let diffHours = (now - savedData.lastOffline) / (1000 * 60 * 60);
+    if (diffHours > 0.05 && maxCompletedStage > 0) { // 離線超過3分鐘
+        let income = Math.floor(diffHours * maxCompletedStage * 20);
+        if (income > 0) {
+            quantumChips += income;
+            alert(`[離線收益系統] 偵測到您離線了 ${diffHours.toFixed(1)} 小時，自律無人機自動為您蒐集了 ${income} 個量子晶片！`);
+            saveGame();
+        }
+    }
+    const c = document.getElementById('chips-display');
+    if(c) c.innerText = quantumChips;
+}
+
+function saveGame() {
+    savedData.quantumChips = quantumChips;
+    savedData.maxStage = Math.max(maxCompletedStage, currentStage);
+    savedData.lastOffline = Date.now();
+    savedData.drones = droneLevels;
+    savedData.activeDrones = activeDrones;
+    localStorage.setItem('cyberpunk_save', JSON.stringify(savedData));
+    const c = document.getElementById('chips-display');
+    if(c) c.innerText = quantumChips;
+}
+window.addEventListener('beforeunload', saveGame);
+setInterval(saveGame, 10000); // 每 10 秒自動存檔
+checkOfflineIncome(); // 遊戲啟動時檢查
+// ==========================================
+
+const hangarScreen = document.getElementById('hangar-screen');
+const hangarBtn = document.getElementById('hangar-btn');
+const hangarBackBtn = document.getElementById('hangar-back-btn');
+
+if (hangarBtn) {
+    hangarBtn.addEventListener('click', () => {
+        startScreen.classList.remove('active');
+        hangarScreen.classList.add('active');
+        updateHangarUI();
+    });
+}
+if (hangarBackBtn) {
+    hangarBackBtn.addEventListener('click', () => {
+        hangarScreen.classList.remove('active');
+        startScreen.classList.add('active');
+    });
+}
+
+function getDroneCost(type) {
+    return (droneLevels[type] + 1) * 100;
+}
+function updateHangarUI() {
+    document.getElementById('hangar-chips').innerText = quantumChips;
+    ['pulse', 'aegis', 'collector'].forEach(type => {
+        const lvElem = document.getElementById(`${type}-lv`);
+        const costElem = document.getElementById(`${type}-cost`);
+        const cardElem = lvElem ? lvElem.closest('.hangar-card') : null;
+        
+        if(lvElem) lvElem.innerText = droneLevels[type] >= 5 ? 'Lv.MAX' : `Lv.${droneLevels[type]}`;
+        if(costElem) costElem.innerText = droneLevels[type] >= 5 ? '---' : getDroneCost(type);
+        
+        if (cardElem) {
+            cardElem.classList.remove('equipped', 'locked');
+            if (droneLevels[type] > 0) {
+                if (activeDrones[type]) cardElem.classList.add('equipped');
+            } else {
+                cardElem.classList.add('locked');
+            }
+            
+            // 更換描述或按鈕狀態
+            const desc = cardElem.querySelector('.card-desc');
+            const descriptions = {
+                pulse: '鎖定最近的敵人並進行高火力射擊。',
+                aegis: '生成高能雷射連線護盾，抵擋子彈與撞擊。',
+                collector: '擴大全圖吸寶範圍，定時生成核彈與磁鐵。'
+            };
+            if (droneLevels[type] > 0) {
+                desc.innerHTML = `${descriptions[type]}<br><br>
+                    <button onclick="event.stopPropagation(); toggleDrone('${type}')" style="margin-top:10px; padding:5px 15px; font-size:12px; font-family:inherit; cursor:pointer; color:#fff; border:1px solid #ff00ff; border-radius:5px; background:${activeDrones[type]?'rgba(255,0,255,0.6)':'#222'}">
+                    ${activeDrones[type]?'狀態: 出擊中 (ON)':'狀態: 待機中 (OFF)'}</button><br><br>
+                    升級花費: <span style="color: #00ffff; font-weight:bold;">${getDroneCost(type)}</span> 晶片`;
+            } else {
+                desc.innerHTML = `${descriptions[type]}<br><br>
+                    升級花費: <span style="color: #00ffff; font-weight:bold;">${getDroneCost(type)}</span> 晶片`;
+            }
+        }
+    });
+}
+window.toggleDrone = function(type) {
+    if (droneLevels[type] <= 0) return;
+    activeDrones[type] = !activeDrones[type];
+    saveGame();
+    updateHangarUI();
+};
+window.upgradeDrone = function(type) {
+    if (droneLevels[type] >= 5) return;
+    let cost = getDroneCost(type);
+    if (quantumChips >= cost) {
+        quantumChips -= cost;
+        droneLevels[type]++;
+        saveGame();
+        playSound('levelup');
+        updateHangarUI();
+    } else {
+        alert('警告：量子晶片餘額不足！');
+    }
+};
 
 const startScreen = document.getElementById('start-screen');
 const gameOverScreen = document.getElementById('game-over-screen');
@@ -39,10 +165,21 @@ window.addEventListener('resize', () => {
     }
 });
 
-const STATE = { MENU: 0, PLAYING: 1, WARNING: 2, BOSS_FIGHT: 3, GAME_OVER: 4, VICTORY: 5, LEVEL_UP: 6, STAGE_TRANSITION: 7 };
+const STATE = { MENU: 0, PLAYING: 1, WARNING: 2, BOSS_FIGHT: 3, GAME_OVER: 4, VICTORY: 5, LEVEL_UP: 6, STAGE_TRANSITION: 7, PAUSED: 8, CONFIRM: 9 };
 const WPN_TYPE = { SPREAD: 0, LASER: 1, MISSILE: 2 };
-const MAX_STAGE = 5;
-const STAGE_THRESHOLDS = [1500, 3500, 6000, 9000, 13000];
+// 無盡模式：不再使用固定門檻，改用動態計算
+function getNextBossThreshold() {
+    // 基礎 2000，隨關卡數增加難度，採平滑指數增長
+    return Math.floor(2000 + (currentStage - 1) * 1500 * Math.pow(1.15, currentStage - 1));
+}
+
+// 實作全域難度係數 (Endless Scaling Factor)
+function getDifficultyScale(stage, type = 'HP') {
+    if (type === 'HP') return 1 + (stage - 1) * 0.35; // HP 增幅較快
+    if (type === 'SPEED') return 1 + (stage - 1) * 0.12; // 速度增幅較緩
+    if (type === 'FIRE_RATE') return 1 + (stage - 1) * 0.08; // 射速增幅
+    return 1 + (stage - 1) * 0.1;
+}
 
 let currentState = STATE.MENU;
 let currentStage = 1;
@@ -51,67 +188,105 @@ let animationId;
 let frameCount = 0;
 let warningTimer = 0;
 let isAutoMode = false;
+let isSessionActive = false; // 新增：是否正處於某次戰役中（戰術撤退）
+
+// [DEBUG] 日誌系統
+const DEBUG = true;
+function log(msg, type = 'INFO') {
+    if (!DEBUG) return;
+    const time = new Date().toLocaleTimeString();
+    console.log(`[${time}] [${type}] ${msg}`);
+}
+
+// 全域錯誤捕獲
+window.onerror = function(message, source, lineno, colno, error) {
+    log(`ERROR: ${message} at ${source}:${lineno}:${colno}`, 'CRITICAL');
+    if (DEBUG) {
+        alert(`檢測到系統異常：\n${message}\n請查看 Console 並回報。`);
+    }
+    return false;
+};
 
 let player;
 let boss = null;
-let bullets = []; let enemyBullets = []; let enemies = []; let expGems = []; let particles = []; let stars = []; let shockwaves = []; let items = []; // 新增掉落物
+let bullets = []; let enemyBullets = []; let enemies = []; let expGems = []; let particles = []; let stars = []; let shockwaves = []; let items = []; let drones = []; let cores = []; // 新增量子核心掉落物
+
+// 升級隊列與過關狀態管理 (Fix: 解決同時過關與升級的 Bug)
+let pendingLevelUps = 0;
+let isStageClearPending = false;
 
 // 物件池回收陣列 (效能優化)
-const deadPools = { bullets:[], enemyBullets:[], enemies:[], expGems:[], particles:[], items:[] };
+const deadPools = { bullets:[], enemyBullets:[], enemies:[], expGems:[], particles:[], items:[], cores:[] };
 
-// 音效合成器 (Web Audio API)
+// 音效合成器 (Web Audio API) - 侘寂風格 (Wabi-sabi Soft Organic Sounds)
 let _audioCtx = null;
+let _masterGain = null;
+let _lpFilter = null; // 全域低通濾波器，營造 Lo-Fi 質感
+
 function playSound(type) {
     if(!_audioCtx) return;
     if(_audioCtx.state === 'suspended') _audioCtx.resume();
+    
+    let now = _audioCtx.currentTime;
     let osc = _audioCtx.createOscillator();
     let gn = _audioCtx.createGain();
-    osc.connect(gn); gn.connect(_audioCtx.destination);
-    let now = _audioCtx.currentTime;
+    
+    // 所有音效均通過 Master Gain 與 Filter
+    osc.connect(gn);
+    gn.connect(_lpFilter || _audioCtx.destination);
     
     if (type === 'shoot') {
-        osc.type = 'square'; osc.frequency.setValueAtTime(600, now); osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
-        gn.gain.setValueAtTime(0.02, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.start(); osc.stop(now + 0.1);
+        // 木質感輕敲 (Soft Wood Click)
+        osc.type = 'sine'; osc.frequency.setValueAtTime(800, now); osc.frequency.exponentialRampToValueAtTime(400, now + 0.05);
+        gn.gain.setValueAtTime(0.015, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+        osc.start(); osc.stop(now + 0.05);
     } else if (type === 'hit') {
-        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, now); osc.frequency.exponentialRampToValueAtTime(50, now + 0.1);
-        gn.gain.setValueAtTime(0.05, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.start(); osc.stop(now + 0.1);
+        // 悶雷低響 (Muffled Deep Thud)
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(100, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.15);
+        gn.gain.setValueAtTime(0.03, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+        osc.start(); osc.stop(now + 0.15);
     } else if (type === 'exp') {
-        osc.type = 'sine'; osc.frequency.setValueAtTime(1200, now); osc.frequency.exponentialRampToValueAtTime(600, now+0.1);
-        gn.gain.setValueAtTime(0.03, now); gn.gain.linearRampToValueAtTime(0, now + 0.1);
+        // 水滴/清亮鈴聲 (Aquatic Drip/Bell)
+        osc.type = 'sine'; osc.frequency.setValueAtTime(1600, now); osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+        gn.gain.setValueAtTime(0.02, now); gn.gain.linearRampToValueAtTime(0, now + 0.1);
         osc.start(); osc.stop(now + 0.1);
     } else if (type === 'levelup') {
-        osc.type = 'sine'; osc.frequency.setValueAtTime(440, now); osc.frequency.setValueAtTime(659, now+0.1); osc.frequency.setValueAtTime(880, now+0.2);
-        gn.gain.setValueAtTime(0.06, now); gn.gain.linearRampToValueAtTime(0, now + 0.5);
-        osc.start(); osc.stop(now + 0.5);
+        // 禪意空靈鼓/風鈴 (Zen Tank Drum)
+        [523.25, 659.25, 783.99].forEach((f, i) => { // C Major Chord
+            let o = _audioCtx.createOscillator(); let g = _audioCtx.createGain();
+            o.connect(g); g.connect(_lpFilter || _audioCtx.destination);
+            o.type = 'sine'; o.frequency.setValueAtTime(f, now + i*0.15);
+            g.gain.setValueAtTime(0.04, now + i*0.15); g.gain.linearRampToValueAtTime(0, now + i*0.15 + 0.8);
+            o.start(now + i*0.15); o.stop(now + i*0.15 + 0.8);
+        });
     } else if (type === 'bomb') {
-        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(10, now + 1.2);
-        gn.gain.setValueAtTime(0.2, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
-        osc.start(); osc.stop(now + 1.2);
+        // 深遠的鐘鳴 (Distant Deep Bell)
+        osc.type = 'sine'; osc.frequency.setValueAtTime(60, now); osc.frequency.exponentialRampToValueAtTime(20, now + 2);
+        gn.gain.setValueAtTime(0.1, now); gn.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+        osc.start(); osc.stop(now + 2.5);
     }
 }
 
-// BGM 音序器系統 (8-bit Sequencer)
+// BGM 音序器系統 (Lo-Fi Ambient Sequencer)
 const BGM_TRACKS = [
-    // Stage 1: C Minor Neon Awakening 
-    [60, null, 63, null, 67, 63, 60, 67,  58, null, 62, null, 67, 62, 58, 62],
-    // Stage 2: D Phrygian Void Suspense
-    [62, 63, 62, 63, 56, null, 56, null,  62, 63, 62, 63, 68, null, 68, null],
-    // Stage 3: E Diminished Mechanical
-    [52, 55, 52, 51, 52, 58, 52, 55,  52, 55, 52, 51, 61, 58, 55, 51],
-    // Stage 4: A Minor Synthwave
-    [57, 60, 64, 60, 53, 57, 60, 57,  55, 59, 62, 59, 52, 55, 59, 55],
-    // Stage 5: G Harmonic Minor Boss Fast
-    [67, 66, 67, 70, 74, 70, 67, 70,  79, 78, 79, 74, 70, 67, 66, 67]
+    // Stage 1: Pentatonic Peace (75 BPM)
+    [60, 62, 64, 67, 69, 67, 64, 60,  null, 62, 67, null, 64, 62, 60, null],
+    // Stage 2: Minor Chill
+    [57, 59, 60, 64, 57, 60, 64, null,  53, 57, 60, 64, 52, 57, 60, null],
+    // Stage 3: Mystical
+    [52, 57, 60, 64, 52, 57, 64, null,  52, 57, 60, 64, 55, 60, 67, null],
+    // Stage 4: Warm Pad
+    [60, 64, 67, 72, 60, 64, 67, 72,  62, 65, 69, 74, 59, 62, 67, 71],
+    // Stage 5: Boss Calm (Still Peaceful)
+    [60, 64, 60, 67, 60, 64, 60, 72,  59, 62, 59, 67, 59, 62, 59, 71]
 ];
 
 const BASS_TRACKS = [
-    [48, 48, 48, 48, 46, 46, 46, 46],
-    [50, 50, 44, 44, 50, 50, 44, 44],
-    [40, 40, 40, 40, 40, 40, 40, 40],
-    [45, 45, 41, 41, 43, 43, 40, 40],
-    [43, 43, 43, 43, 43, 43, 43, 43]
+    [48, null, 48, null, 45, null, 45, null],
+    [45, null, 45, null, 41, null, 41, null],
+    [40, null, 40, null, 40, null, 40, null],
+    [48, null, 41, null, 43, null, 40, null],
+    [48, null, 48, null, 47, null, 47, null]
 ];
 
 let bgmInterval = null;
@@ -122,52 +297,102 @@ function startBGM() {
     if(bgmEnabled) return;
     bgmEnabled = true; bgmStep = 0;
     
+    // 初始化 Lo-Fi 全域音感
+    if(!_masterGain) _masterGain = _audioCtx.createGain();
+    _masterGain.connect(_audioCtx.destination);
+    _masterGain.gain.value = 0.6; // 低響度設定
+
+    if(!_lpFilter) _lpFilter = _audioCtx.createBiquadFilter();
+    _lpFilter.type = 'lowpass';
+    _lpFilter.frequency.value = 1800; // 悶掉高頻，Lo-Fi 靈魂
+    _lpFilter.connect(_masterGain);
+
+    // 加入背景 Vinyl Crackle (黑膠底噪)
+    const noiseNode = _audioCtx.createBufferSource();
+    const bufferSize = _audioCtx.sampleRate * 2;
+    const buffer = _audioCtx.createBuffer(1, bufferSize, _audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+        // 隨機碎裂聲模擬
+        if (Math.random() > 0.99) data[i] = Math.random() * 0.1;
+        else data[i] = Math.random() * 0.005; // 微弱底噪
+    }
+    noiseNode.buffer = buffer;
+    noiseNode.loop = true;
+    const noiseGain = _audioCtx.createGain();
+    noiseGain.gain.value = 0.03;
+    noiseNode.connect(noiseGain);
+    noiseGain.connect(_masterGain);
+    noiseNode.start();
+
     bgmInterval = setInterval(() => {
-        if(currentState !== STATE.PLAYING && currentState !== STATE.BOSS_FIGHT && currentState !== STATE.WARNING) return;
+        if(currentState !== STATE.PLAYING && currentState !== STATE.BOSS_FIGHT && currentState !== STATE.WARNING && currentState !== STATE.MENU) return;
         if(!_audioCtx || _audioCtx.state === 'suspended') return;
         
         let stageIdx = Math.min(currentStage - 1, 4);
         let track = BGM_TRACKS[stageIdx];
         let bass = BASS_TRACKS[stageIdx];
         let note = track[bgmStep % track.length];
-        let bassNote = bass[Math.floor(bgmStep / 2) % bass.length]; // 低音半速
+        let bassNote = bass[Math.floor(bgmStep / 2) % bass.length]; 
         
         let now = _audioCtx.currentTime;
         
-        // 主旋律 (Square)
+        // 侘寂主旋律 (Sine/Triangle)
         if(note) {
             let freq = 440 * Math.pow(2, (note - 69) / 12);
             let osc = _audioCtx.createOscillator();
             let gn = _audioCtx.createGain();
-            osc.connect(gn); gn.connect(_audioCtx.destination);
-            osc.type = 'square'; osc.frequency.value = freq;
-            gn.gain.setValueAtTime(0.01, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-            osc.start(); osc.stop(now + 0.15);
+            osc.connect(gn); gn.connect(_lpFilter);
+            osc.type = 'triangle'; osc.frequency.value = freq;
+            // 緩入緩出，不要有尖銳感
+            gn.gain.setValueAtTime(0, now);
+            gn.gain.linearRampToValueAtTime(0.012, now + 0.1);
+            gn.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            osc.start(); osc.stop(now + 0.6);
         }
         
-        // 低音 (Sawtooth)
+        // 低音 (Sine)
         if(bgmStep % 2 === 0 && bassNote) {
             let freq = 440 * Math.pow(2, (bassNote - 69) / 12);
             let osc = _audioCtx.createOscillator();
             let gn = _audioCtx.createGain();
-            osc.connect(gn); gn.connect(_audioCtx.destination);
-            // 讓 Boss 期間低音加重 (用以區別氣氛)
-            osc.type = currentState === STATE.BOSS_FIGHT ? 'triangle' : 'sawtooth'; 
-            osc.frequency.value = currentState === STATE.BOSS_FIGHT ? freq/2 : freq;
-            gn.gain.setValueAtTime(0.02, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-            osc.start(); osc.stop(now + 0.3);
+            osc.connect(gn); gn.connect(_lpFilter);
+            osc.type = 'sine'; 
+            osc.frequency.value = freq / 2;
+            gn.gain.setValueAtTime(0.025, now); gn.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+            osc.start(); osc.stop(now + 1.0);
         }
         
         bgmStep++;
-    }, 115); // 約莫 130 BPM
+    }, 200); // 慢節奏 75 BPM 左右
 }
 
 const keys = {}; let isMouseDown = false;
 window.addEventListener('keydown', e => {
-    if(!_audioCtx) { _audioCtx = new (window.AudioContext || window.webkitAudioContext)(); startBGM(); }
+    if(!_audioCtx) { 
+        _audioCtx = new (window.AudioContext || window.webkitAudioContext)(); 
+        startBGM(); 
+    }
     let k = e.key.toLowerCase();
     keys[k] = true;
+    
+    // 自定義確認視窗的快捷鍵處理
+    if (currentState === STATE.CONFIRM) {
+        if (k === 'r' || e.key === 'Enter') document.getElementById('confirm-yes').click();
+        if (e.key === 'Escape') document.getElementById('confirm-no').click();
+        return;
+    }
+
     if (k === 'f') toggleAutoMode();
+    if (k === 'm') toggleMiniMode();
+    if (k === 'r') retreatToBase();
+    if (e.key === 'Escape') {
+        if (currentState === STATE.PLAYING || currentState === STATE.BOSS_FIGHT || currentState === STATE.WARNING) {
+            pauseGame();
+        } else if (currentState === STATE.PAUSED) {
+            resumeGame();
+        }
+    }
     // 啟動終極大招
     if (k === ' ' && player && player.energy >= 100) triggerUltimate();
 });
@@ -178,8 +403,14 @@ window.addEventListener('mousedown', () => {
 });
 window.addEventListener('mouseup', () => isMouseDown = false);
 
+const pauseScreen = document.getElementById('pause-screen');
+
 function toggleAutoMode() {
     isAutoMode = !isAutoMode;
+    updateAutoModeUI();
+}
+
+function updateAutoModeUI() {
     const ad = document.getElementById('auto-display');
     if (ad) {
         ad.innerText = isAutoMode ? "AUTO: ON (F)" : "AUTO: OFF (F)";
@@ -188,9 +419,188 @@ function toggleAutoMode() {
     }
 }
 
+let prePauseState = STATE.PLAYING;
+function pauseGame() {
+    if (currentState === STATE.PAUSED) return;
+    prePauseState = currentState;
+    currentState = STATE.PAUSED;
+    pauseScreen.classList.add('active');
+}
+
+window.resumeGame = function() {
+    if (currentState !== STATE.PAUSED) return;
+    currentState = prePauseState;
+    pauseScreen.classList.remove('active');
+};
+
+window.retreatToBase = function() {
+    if (currentState === STATE.MENU || currentState === STATE.CONFIRM) return;
+    
+    // 使用自定義彈窗取代瀏覽器原生 confirm
+    showConfirmDialog(
+        '確認要進行戰略撤退返回基地嗎？\n您的武器強度與目前關卡將會保留，量子晶片也會全數入庫！',
+        () => {
+            isSessionActive = true;
+            saveGame();
+            cancelAnimationFrame(animationId);
+            
+            // 清除畫面上所有選單
+            [pauseScreen, gameOverScreen, victoryScreen, levelUpScreen, hangarScreen, document.getElementById('confirm-popup')].forEach(s => s.classList.remove('active'));
+            bossUi.classList.add('hidden');
+            
+            // 更新起始按鈕文字
+            if (isSessionActive) {
+                startBtn.innerText = "回到前線 (RESUME)";
+                startBtn.style.background = "linear-gradient(135deg, #00f2fe 0%, #4facfe 100%)";
+                startBtn.style.boxShadow = "0 0 20px #00f2fe";
+            }
+
+            currentState = STATE.MENU;
+            startScreen.classList.add('active');
+            bgmStep = 0;
+        }
+    );
+};
+
+// [NEW] 自定義確認彈窗邏輯
+function showConfirmDialog(msg, onYes) {
+    const popup = document.getElementById('confirm-popup');
+    const msgElem = document.getElementById('confirm-msg');
+    const yesBtn = document.getElementById('confirm-yes');
+    const noBtn = document.getElementById('confirm-no');
+    
+    msgElem.innerText = msg;
+    const previousState = currentState;
+    currentState = STATE.CONFIRM;
+    popup.classList.add('active');
+    
+    const close = () => {
+        popup.classList.remove('active');
+        if (currentState === STATE.CONFIRM) currentState = previousState;
+    };
+    
+    yesBtn.onclick = () => { close(); onYes(); };
+    noBtn.onclick = () => { close(); };
+}
+
+
+function toggleMiniMode() {
+    document.body.classList.toggle('mini-widget-mode');
+    
+    // 如果進入小窗模式，強制開啟 AUTO，並彈窗提示
+    if (document.body.classList.contains('mini-widget-mode')) {
+        if (!isAutoMode) toggleAutoMode();
+        alert('🎈 小窗電子雞模式已啟動！\n您可以縮小瀏覽器視窗並放在螢幕角落，AI 會幫您自動戰鬥與收集資源！');
+    }
+    
+    // 強制觸發 resize 讓畫布重繪符合小視窗大小
+    setTimeout(() => window.dispatchEvent(new Event('resize')), 100);
+}
+
 /**
  * 類別定義
  */
+class Drone {
+    constructor(type, level) {
+        this.type = type;
+        this.level = level;
+        this.x = player.x; this.y = player.y;
+        this.angle = Math.random() * Math.PI * 2;
+        this.orbitRadius = 60;
+        if(this.type === 'aegis') this.color = '#ff00ff';
+        else if(this.type === 'pulse') this.color = '#ff003c';
+        else this.color = '#00ff66';
+        this.cooldown = 100;
+        this.activeAegisLine = false;
+    }
+    update() {
+        this.angle += 0.05 + (this.level * 0.005);
+        let targetX = player.x + player.width/2 + Math.cos(this.angle) * this.orbitRadius;
+        let targetY = player.y + player.height/2 + Math.sin(this.angle) * this.orbitRadius;
+        this.x += (targetX - this.x) * 0.2;
+        this.y += (targetY - this.y) * 0.2;
+
+        if (this.cooldown > 0) this.cooldown--;
+        this.activeAegisLine = false;
+
+        if (this.type === 'pulse') {
+            if (this.cooldown <= 0) {
+                let nearest = null; let minDist = Infinity;
+                [...enemies, ...(boss?[boss]:[])].forEach(e => {
+                    if (e.y < 0) return;
+                    let d = Math.hypot(e.x - this.x, e.y - this.y);
+                    if(d < 400 && d < minDist) { minDist = d; nearest = e; }
+                });
+                if (nearest) {
+                    let dx = (nearest.x+nearest.width/2) - this.x; let dy = (nearest.y+nearest.height/2) - this.y;
+                    let dist = Math.hypot(dx, dy);
+                    let b = new Bullet(this.x, this.y, (dx/dist)*10, WPN_TYPE.SPREAD);
+                    b.vy = (dy/dist)*10; b.color = '#ff003c'; b.damage = this.level * 0.4; b.width = 5; b.height = 15;
+                    bullets.push(b);
+                    this.cooldown = Math.max(10, 35 - this.level * 5);
+                }
+            }
+        }
+        else if (this.type === 'aegis') {
+            this.activeAegisLine = true;
+            let range = 35 + this.level*8;
+            enemyBullets.forEach((eb, idx) => {
+                let d = Math.hypot(eb.x - this.x, eb.y - this.y);
+                if (d < range) {
+                    createExplosion(eb.x, eb.y, '#ff00ff', 5);
+                    enemyBullets.splice(idx, 1);
+                }
+            });
+            enemies.forEach(e => {
+                let d = Math.hypot((e.x+e.width/2) - this.x, (e.y+e.height/2) - this.y);
+                if (d < range+10) {
+                    e.hp -= 0.5 * this.level;
+                    e.hitFlashTimer = 2;
+                }
+            });
+        }
+        else if (this.type === 'collector') {
+            let absorbRange = 400 + this.level * 200;
+            expGems.forEach((gem) => {
+                let d = Math.hypot(gem.x - this.x, gem.y - this.y);
+                if (d < absorbRange) {
+                    gem.vx += (this.x - gem.x) * 0.05 * this.level;
+                    gem.vy += (this.y - gem.y) * 0.05 * this.level;
+                }
+            });
+            if (this.cooldown <= 0) {
+                items.push(new Item(this.x, this.y, Math.random() < 0.5 ? 'magnet':'bomb'));
+                this.cooldown = 1800 - (this.level * 200); 
+            }
+        }
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+        ctx.fillStyle = this.color;
+        if (this.activeAegisLine) {
+            ctx.beginPath();
+            ctx.strokeStyle = '#ff00ff'; ctx.lineWidth = 2;
+            ctx.arc(0, 0, 35 + this.level*8, 0, Math.PI*2); ctx.stroke();
+            ctx.fillStyle = 'rgba(255,0,255,0.2)';
+            ctx.fill();
+            ctx.fillStyle = this.color;
+        }
+        
+        ctx.beginPath();
+        if (this.type === 'pulse') {
+            ctx.moveTo(0, -12); ctx.lineTo(10, 8); ctx.lineTo(-10, 8);
+        } else if (this.type === 'aegis') {
+            ctx.arc(0, 0, 8, 0, Math.PI*2);
+        } else if (this.type === 'collector') {
+            ctx.fillRect(-8, -8, 16, 16);
+            if(Math.floor(frameCount/10)%2===0) { ctx.fillStyle='#fff'; ctx.fillRect(-4,-4,8,8); }
+        }
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
 class Star {
     constructor() {
         this.x = Math.random() * WIDTH; this.y = Math.random() * HEIGHT;
@@ -449,16 +859,33 @@ class Player {
 
     gainExp(amount) {
         this.exp += amount;
-        playSound('exp'); // 吸取經驗音效
+        playSound('exp'); 
         if (this.exp >= this.maxExp) {
             this.exp -= this.maxExp;
             this.level++;
+            log(`Player Leveled Up to LV.${this.level}`, 'LEVEL');
             playSound('levelup');
             this.maxExp = Math.floor(this.maxExp * 1.5) + 5; 
             levelDisplay.innerText = `LV. ${this.level}`;
-            triggerLevelUp();
+            
+            pendingLevelUps++; 
+            log(`Pending Level Ups: ${pendingLevelUps}`, 'QUEUE');
+            if (currentState === STATE.PLAYING || currentState === STATE.BOSS_FIGHT || currentState === STATE.WARNING || currentState === STATE.STAGE_TRANSITION) {
+                triggerLevelUp();
+            }
         }
         expBar.style.width = `${(this.exp / this.maxExp) * 100}%`;
+    }
+
+    gainChips(amount) {
+        quantumChips += amount;
+        const c = document.getElementById('chips-display');
+        if(c) {
+            c.innerText = quantumChips;
+            c.style.transform = 'scale(1.2)';
+            setTimeout(() => c.style.transform = 'scale(1)', 100);
+        }
+        saveGame();
     }
 }
 
@@ -486,6 +913,40 @@ class ExpGem {
         ctx.moveTo(0, -this.radius*1.5); ctx.lineTo(this.radius, 0); 
         ctx.lineTo(0, this.radius*1.5); ctx.lineTo(-this.radius, 0); 
         ctx.closePath(); ctx.fill();
+        ctx.restore();
+    }
+}
+
+class QuantumCore {
+    constructor(x, y) {
+        this.radius = 8; this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 6; this.vy = -5;
+        this.color = '#ff00ff';
+        this.angle = Math.random() * Math.PI;
+    }
+    update() {
+        this.vy += 0.1;
+        this.angle += 0.15;
+        const dist = Math.hypot(player.x+player.width/2 - this.x, player.y+player.height/2 - this.y);
+        if (dist < 450) { 
+            this.vx += (player.x+player.width/2 - this.x) * 0.025;
+            this.vy += (player.y+player.height/2 - this.y) * 0.025;
+        }
+        this.x += this.vx; this.y += this.vy;
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+        ctx.fillStyle = this.color; ctx.shadowBlur = 20; ctx.shadowColor = '#ff00ff';
+        // 繪製六角核心
+        ctx.beginPath();
+        for(let i=0; i<6; i++) {
+            let a = (i/6)*Math.PI*2;
+            ctx.lineTo(Math.cos(a)*this.radius, Math.sin(a)*this.radius);
+        }
+        ctx.closePath(); ctx.fill();
+        // 亮白中心
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(0, 0, this.radius/3, 0, Math.PI*2); ctx.fill();
         ctx.restore();
     }
 }
@@ -586,15 +1047,20 @@ class Enemy {
         const types = ['interceptor', 'bomber', 'wraith', 'cruiser'];
         this.cType = types[Math.floor(Math.random() * types.length)];
 
-        let hpMultiplier = 1 + currentStage * 0.2; 
+        // 強度隨里程碑動態提升 (使用統一難度係數)
+        let stageScale = getDifficultyScale(currentStage, 'HP'); 
+        let speedScale = getDifficultyScale(currentStage, 'SPEED');
+
+        let hpMultiplier = 1 * stageScale; 
         if (this.cType === 'cruiser') hpMultiplier *= 2.5; 
-        this.hp = (1 + Math.floor(score / 500)) * hpMultiplier; 
+        this.hp = Math.floor((1 + Math.random() * 2) * hpMultiplier); this.maxHp = this.hp;
         
-        this.speed = (Math.random() * 2 + 1.5) * (1 + currentStage * 0.1); 
+        this.speed = (Math.random() * 2 + 1.5) * speedScale; 
         if (this.cType === 'interceptor') this.speed *= 1.5; 
         if (this.cType === 'cruiser') this.speed *= 0.5; 
         
-        this.color = ['#00ffff', '#ff003c', '#ff00ff', '#f5d300', '#ffffff'][currentStage - 1];
+        const colors = ['#00ffff', '#ff003c', '#ff00ff', '#f5d300', '#ffffff'];
+        this.color = colors[(currentStage - 1) % colors.length];
         this.hitFlashTimer = 0; 
     }
     update() {
@@ -624,16 +1090,32 @@ class Boss {
         this.angle = 0;
         this.hitFlashTimer = 0; 
         
-        let meta = [
-            { name: "TITAN OMEGA", cType: "boss1", color: "#ff003c", hp: 120 },
-            { name: "VOID SERAPHIM", cType: "boss2", color: "#00ffff", hp: 180 },
-            { name: "CYBER LEVIATHAN", cType: "boss3", color: "#00ff66", hp: 250 },
-            { name: "SYNTH DREADNOUGHT", cType: "boss4", color: "#ff00ff", hp: 350 },
-            { name: "HOLOGRAPHIC OVERLORD", cType: "boss5", color: "#f5d300", hp: 500 }
-        ][stage - 1];
+        let bossPool = [
+            { name: "TITAN OMEGA", cType: "boss1", color: "#ff003c", hp: 150 },
+            { name: "VOID SERAPHIM", cType: "boss2", color: "#00ffff", hp: 220 },
+            { name: "CYBER LEVIATHAN", cType: "boss3", color: "#00ff66", hp: 320 },
+            { name: "SYNTH DREADNOUGHT", cType: "boss4", color: "#ff00ff", hp: 450 },
+            { name: "HOLOGRAPHIC OVERLORD", cType: "boss5", color: "#f5d300", hp: 600 }
+        ];
         
+        // 超過 5 關後隨機選擇並強化
+        let meta;
+        if (stage <= 5) {
+            meta = bossPool[stage - 1];
+        } else {
+            meta = JSON.parse(JSON.stringify(bossPool[Math.floor(Math.random() * bossPool.length)]));
+            const prefixes = ["VOID", "CHAOS", "ULTRA", "NEEDS-REBOOT", "ZENITH"];
+            meta.name = prefixes[Math.floor(Math.random() * prefixes.length)] + ": " + meta.name;
+            // 隨機變色，增加新鮮感
+            const randomHues = ["#ff00ff", "#00ffff", "#ffff00", "#ff3333", "#33ff33"];
+            meta.color = randomHues[Math.floor(Math.random() * randomHues.length)];
+        }
+
+        // Boss 血量隨關卡數與統一係數增強
+        let bossScale = getDifficultyScale(stage, 'HP') * 1.5;
         this.cType = meta.cType;
-        this.maxHp = meta.hp; this.hp = meta.hp;
+        this.maxHp = Math.floor(meta.hp * bossScale); 
+        this.hp = this.maxHp;
         this.color = meta.color;
         bossNameDisplay.innerText = "WARNING: " + meta.name;
         bossNameDisplay.style.color = meta.color;
@@ -664,8 +1146,10 @@ class Boss {
             }
         }
         else if (this.stage === 4 && this.attackTimer % 40 === 0) {
-            const dx = (player.x + player.width/2) - cx; const dy = (player.y + player.height/2) - by;
-            const dist = Math.hypot(dx, dy);
+            const px = player ? (player.x + player.width/2) : 0;
+            const py = player ? (player.y + player.height/2) : 0;
+            const dx = px - cx; const dy = py - by;
+            const dist = Math.max(1, Math.hypot(dx, dy));
             enemyBullets.push(new EnemyBullet(cx, by, (dx/dist)*6, (dy/dist)*6, this.color));
             enemyBullets.push(new EnemyBullet(cx-50, by, 0, 5, this.color));
             enemyBullets.push(new EnemyBullet(cx+50, by, 0, 5, this.color));
@@ -695,8 +1179,15 @@ class Boss {
         if (this.hp <= 0) {
             createExplosion(this.x + this.width/2, this.y + this.height/2, this.color, 150);
             shockwaves.push(new Shockwave(this.x + this.width/2, this.y + this.height/2, this.color));
+            
+            // Boss 核心大噴發 (40~80個核心)
+            let coreCount = 40 + Math.floor(Math.random() * 40);
+            for(let i=0; i<coreCount; i++) {
+                cores.push(new QuantumCore(this.x + this.width/2, this.y + this.height/2));
+            }
+
             boss = null; bossUi.classList.add('hidden');
-            if (currentStage >= 5) triggerVictory(); else triggerStageTransition(); 
+            triggerStageTransition(); // 無盡模式：不再有強制勝場，持續進化
         }
     }
 }
@@ -855,8 +1346,8 @@ function triggerUltimate() {
 
 function addScore(pts) {
     score += pts; scoreElement.innerText = score;
-    // 檢查階段門檻
-    if (currentStage <= MAX_STAGE && score >= STAGE_THRESHOLDS[currentStage - 1] && !boss && currentState === STATE.PLAYING) {
+    // 無盡模式：檢查是否達到下一個自定義里程碑
+    if (score >= getNextBossThreshold() && !boss && currentState === STATE.PLAYING && !isStageClearPending) {
         triggerBossWarning();
     }
 }
@@ -865,6 +1356,26 @@ function addScore(pts) {
  * Roguelike 升級系統邏輯
  */
 function triggerLevelUp() {
+    if (currentState === STATE.LEVEL_UP) {
+        log('triggerLevelUp blocked: Already in LEVEL_UP state', 'WARNING');
+        return;
+    }
+    if (pendingLevelUps <= 0 && !isStageClearPending) {
+        log('triggerLevelUp blocked: Nothing pending', 'WARNING');
+        return;
+    }
+
+    log(`Triggering Level Up UI. Pending: ${pendingLevelUps}, StageClear: ${isStageClearPending}`, 'UI');
+    
+    // 優先順序：先處理一般等級，最後處理 Stage Clear 獎勵
+    if (pendingLevelUps > 0) {
+        levelUpScreen.querySelector('h2').innerText = "機體升級 LEVEL UP";
+        pendingLevelUps--; 
+        log(`Consuming level up. Remaining pending: ${pendingLevelUps}`, 'QUEUE');
+    } else if (isStageClearPending) {
+        levelUpScreen.querySelector('h2').innerText = "STAGE CLEAR! 史詩升級";
+    }
+
     currentState = STATE.LEVEL_UP; levelUpScreen.classList.add('active');
     
 const allPool = [
@@ -926,7 +1437,7 @@ const allPool = [
 }
 
 function applyUpgrade(id) {
-    if (id === 'up_wpn') { player.weaponLevel++; player.evolutionAura = 40; } // 觸發戰機升級爆氣特效
+    if (id === 'up_wpn') { player.weaponLevel++; player.evolutionAura = 40; } 
     if (id === 'sw_spread') player.weaponType = WPN_TYPE.SPREAD;
     if (id === 'sw_laser') player.weaponType = WPN_TYPE.LASER;
     if (id === 'sw_missile') player.weaponType = WPN_TYPE.MISSILE;
@@ -934,21 +1445,70 @@ function applyUpgrade(id) {
     if (id === 'hp_max') { player.maxLives++; player.lives = player.maxLives; }
     if (id === 'fire_rate') player.fireRateBuff += 2;
 
+    log(`Applying Upgrade: ${id}. Remaining Pending: ${pendingLevelUps}, StageClear: ${isStageClearPending}`, 'UI');
     updateHUD(); levelUpScreen.classList.remove('active');
     
-    if (currentState === STATE.STAGE_TRANSITION) startNextStage();
-    else currentState = STATE.PLAYING;
+    // 檢查隊列中是否還有升級
+    if (pendingLevelUps > 0) {
+        log('Next level up in queue...', 'QUEUE');
+        setTimeout(() => triggerLevelUp(), 100); 
+        return;
+    }
+
+    // 若所有一般升級都處理完畢，檢查是否需要處理過關跳轉
+    if (isStageClearPending) {
+        // 先顯示過關特殊的升級卡 (如果剛才那張不是的話)
+        if (levelUpScreen.querySelector('h2').innerText.includes("STAGE CLEAR")) {
+            log('Stage Clear Reward processed. Advancing stage...', 'FLOW');
+            isStageClearPending = false;
+            startNextStage();
+        } else {
+            log('Exp levels done. Now triggering Stage Clear reward.', 'QUEUE');
+            setTimeout(() => triggerLevelUp(), 100);
+        }
+        return;
+    }
+
+    log('All rewards done. Returning to PLAYING.', 'FLOW');
+    currentState = STATE.PLAYING;
 }
 
 /**
  * 流程控制函數
  */
 function initGame() {
-    player = new Player();
-    bullets = []; enemyBullets = []; enemies = []; expGems = []; particles = []; boss = null; shockwaves = []; items = [];
-    score = 0; frameCount = 0; currentStage = 1; warningTimer = 0;
+    log('-----------------------------------', 'SYSTEM');
+    log(`Initializing Game. Mode: ${isSessionActive ? 'RESUME' : 'NEW'}`, 'SYSTEM');
     
-    canvas.className = 'stage1';
+    // 如果不是從暫停/撤退回歸，才重設玩家與進度
+    if (!isSessionActive) {
+        player = new Player();
+        score = 0; currentStage = 1;
+        pendingLevelUps = 0; isStageClearPending = false;
+        player.exp = 0; 
+        expBar.style.width = '0%'; 
+        levelDisplay.innerText = `LV. 1`;
+    } else {
+        // 回歸時清理戰場，但保留機體與數值
+        log('Resuming with current player levels', 'FLOW');
+        isSessionActive = false; // 消費旗標
+        startBtn.innerText = "開始第一關"; // 重啟後文字改回預設
+        startBtn.style.background = ""; // 恢復原始樣式
+        startBtn.style.boxShadow = "";
+        if (player) player.lastShot = 0; // FIX: 重置最後射擊時間，避免 frameCount 歸零造成的數千幀延遲
+    }
+
+    bullets = []; enemyBullets = []; enemies = []; expGems = []; particles = []; boss = null; shockwaves = []; items = []; drones = []; cores = [];
+    frameCount = 0; warningTimer = 0;
+    
+    // 每次開始或是恢復時，重新載入當前最強的僚機
+    log(`Loading Drones: Pulse Lv.${droneLevels.pulse}, Aegis Lv.${droneLevels.aegis}, Collector Lv.${droneLevels.collector}`, 'SYSTEM');
+    if(droneLevels.pulse > 0 && activeDrones.pulse) drones.push(new Drone('pulse', droneLevels.pulse));
+    if(droneLevels.aegis > 0 && activeDrones.aegis) drones.push(new Drone('aegis', droneLevels.aegis));
+    if(droneLevels.collector > 0 && activeDrones.collector) drones.push(new Drone('collector', droneLevels.collector));
+
+    canvas.className = `stage${currentStage}`; // FIX: 根據目前關卡設定背景 class，而非強制 stage1
+    updateAutoModeUI(); // 同步自動模式 UI
     document.getElementById('boss-hp-bar').style.backgroundColor = '#ff66b2';
     document.getElementById('energy-bar').style.width = '0%';
     
@@ -958,37 +1518,68 @@ function initGame() {
     currentState = STATE.PLAYING; animate();
 }
 
-function triggerBossWarning() { currentState = STATE.WARNING; warningTimer = 180; }
+function triggerBossWarning() { 
+    log(`Triggering Boss Warning for Stage ${currentStage}`, 'FLOW');
+    currentState = STATE.WARNING; warningTimer = 180; 
+}
 function spawnBoss() {
+    log(`Spawning Boss for Stage ${currentStage}`, 'FLOW');
     boss = new Boss(currentStage); 
     currentState = STATE.BOSS_FIGHT; bossHpBar.style.width = '100%'; bossUi.classList.remove('hidden');
 }
 
 function triggerStageTransition() {
+    log(`Boss Defeated! Triggering Stage Clear for Stage ${currentStage}`, 'FLOW');
+    isStageClearPending = true;
     currentState = STATE.STAGE_TRANSITION;
+    
+    // [NEW] 轉場瞬間增加空間震盪特效
+    createExplosion(WIDTH/2, HEIGHT/2, '#ffffff', 100);
+    shockwaves.push(new Shockwave(WIDTH/2, HEIGHT/2, '#ffffff'));
+    
     setTimeout(() => {
-        levelUpScreen.querySelector('h2').innerText = "STAGE CLEAR! 史詩升級";
-        triggerLevelUp();
-        currentState = STATE.STAGE_TRANSITION; 
-    }, 2000);
+        log('Transition timer done. Opening Clear Reward.', 'QUEUE');
+        triggerLevelUp(); 
+    }, 1500);
 }
 
 function startNextStage() {
     currentStage++; updateHUD();
     levelUpScreen.querySelector('h2').innerText = "機體升級 LEVEL UP"; 
-    canvas.className = `stage${currentStage}`; 
+    
+    // 隨機選擇一種星系背景色，確保與前一個不同
+    let nextStyle;
+    const currentStyleStr = canvas.className.replace('stage', '');
+    const currentStyle = parseInt(currentStyleStr) || 1;
+    do {
+        nextStyle = Math.floor(Math.random() * 5) + 1;
+    } while (nextStyle === currentStyle);
+    
+    canvas.className = `stage${nextStyle}`; 
+    
     createExplosion(WIDTH/2, HEIGHT/2, '#ffffff', 80);
     shockwaves.push(new Shockwave(WIDTH/2, HEIGHT/2, '#ffffff'));
     currentState = STATE.PLAYING;
+    log(`Arrived at New Sector. Difficulty Increased. Current Stage: ${currentStage}`, 'SYSTEM');
 }
 
 function triggerGameOver() {
+    log('Game Over! Ending current session.', 'FLOW');
+    isSessionActive = false;
+    startBtn.innerText = "重新開始第一關";
+    startBtn.style.background = ""; startBtn.style.boxShadow = "";
+
     currentState = STATE.GAME_OVER; cancelAnimationFrame(animationId);
     document.getElementById('final-stage').innerText = currentStage;
     document.getElementById('final-score').innerText = score; 
     gameOverScreen.classList.add('active');
 }
 function triggerVictory() {
+    log('Congratulation! Ending session on Victory.', 'FLOW');
+    isSessionActive = false;
+    startBtn.innerText = "再戰一次 (START)";
+    startBtn.style.background = ""; startBtn.style.boxShadow = "";
+
     currentState = STATE.VICTORY; cancelAnimationFrame(animationId);
     document.getElementById('victory-score').innerText = score;
     setTimeout(() => victoryScreen.classList.add('active'), 2000);
@@ -998,114 +1589,147 @@ function triggerVictory() {
  * 主要循環
  */
 function animate() {
-    if (currentState === STATE.GAME_OVER || currentState === STATE.VICTORY) {
-        animationId = requestAnimationFrame(animate); return;
-    }
-
-    if (currentState === STATE.LEVEL_UP) {
-        // level up 特效：畫面上產生子彈時間的暗化凍結感
-        ctx.fillStyle = 'rgba(0, 5, 15, 0.4)';
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-        animationId = requestAnimationFrame(animate); 
-        return;
-    }
-    
-    animationId = requestAnimationFrame(animate); frameCount++; ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    stars.forEach(star => { star.update(); star.draw(); });
-
-    if (currentState === STATE.WARNING) {
-        warningTimer--;
-        if (warningTimer % 30 < 15) { ctx.fillStyle = '#ff0000'; ctx.font = 'bold 8vw Orbitron'; ctx.textAlign = 'center'; ctx.fillText('WARNING!!', WIDTH/2, HEIGHT/2); }
-        if (warningTimer <= 0) spawnBoss();
-    }
-
-    player.update(); player.draw();
-
-    expGems.forEach((gem, idx) => {
-        gem.update(); gem.draw();
-        if (gem.y > HEIGHT) { expGems.splice(idx, 1); return; }
-        if (checkCollision(player, gem, true)) {
-            player.gainExp(1); expGems.splice(idx, 1);
-        }
-    });
-
-    items.forEach((item, idx) => {
-        item.update(); item.draw();
-        if (item.y > HEIGHT) { items.splice(idx, 1); return; }
-        if (checkCollision(player, item, true)) {
-            items.splice(idx, 1);
-            if(item.type === 'magnet') {
-                playSound('levelup');
-                expGems.forEach(g => { g.x = player.x+player.width/2; g.y = player.y+player.height/2; });
-            } else if(item.type === 'bomb') {
-                killAllEnemies();
+    try {
+        if (currentState === STATE.GAME_OVER || currentState === STATE.VICTORY || currentState === STATE.PAUSED || currentState === STATE.CONFIRM) {
+            animationId = requestAnimationFrame(animate); 
+            if (currentState === STATE.PAUSED || currentState === STATE.CONFIRM) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+                ctx.fillRect(0, 0, WIDTH, HEIGHT);
             }
-        }
-    });
-
-    bullets.forEach((b, bIdx) => { b.update(); b.draw(); if (b.y + b.height < -100 || b.x < -100 || b.x > WIDTH + 100) bullets.splice(bIdx, 1); });
-    enemyBullets.forEach((eb, index) => {
-        eb.update(); eb.draw();
-        if (eb.y > HEIGHT || eb.x < 0 || eb.x > WIDTH) { enemyBullets.splice(index, 1); return; }
-        if (checkCollision(player, eb, true, true)) {
-            enemyBullets.splice(index, 1); player.takeDamage();
-        }
-    });
-
-    if (currentState === STATE.PLAYING) {
-        let baseRate = 12 - currentStage; // 越來越密
-        let spawnRate = Math.max(2, baseRate - Math.floor(score / 1500)); 
-        if (frameCount % spawnRate === 0) enemies.push(new Enemy());
-    }
-
-    enemies.forEach((enemy, eIdx) => {
-        enemy.update(); enemy.draw();
-        if (enemy.y > HEIGHT) { enemies.splice(eIdx, 1); return; }
-
-        if (checkCollision(enemy, player, false, true)) {
-            createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.color);
-            enemies.splice(eIdx, 1); player.takeDamage();
+            return;
         }
 
-        bullets.forEach((b, bIdx) => {
-            if (b.piercing && b.hitSet.has(enemy)) return; 
-            if (checkCollision(enemy, b)) {
-                if (b.piercing) b.hitSet.add(enemy); else bullets.splice(bIdx, 1); 
-                enemy.hp -= b.damage; 
-                enemy.hitFlashTimer = 3; 
-                createExplosion(b.x, b.y, '#fff', 2);
-                if (enemy.hp <= 0) {
-                    expGems.push(new ExpGem(enemy.x + enemy.width/2, enemy.y + enemy.height/2));
-                    createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.color, 12);
-                    enemies.splice(eIdx, 1); addScore(10);
-                    
-                    player.energy = Math.min(player.maxEnergy, player.energy + 2);
-                    document.getElementById('energy-bar').style.width = player.energy + '%';
-                    
-                    if(Math.random() < 0.02) {
-                        items.push(new Item(enemy.x + enemy.width/2, enemy.y + enemy.height/2, Math.random() < 0.5 ? 'magnet':'bomb'));
-                    }
+        if (currentState === STATE.LEVEL_UP) {
+            ctx.fillStyle = 'rgba(0, 5, 15, 0.4)';
+            ctx.fillRect(0, 0, WIDTH, HEIGHT);
+            animationId = requestAnimationFrame(animate); 
+            return;
+        }
+        
+        animationId = requestAnimationFrame(animate); frameCount++; ctx.clearRect(0, 0, WIDTH, HEIGHT);
+        stars.forEach(star => { star.update(); star.draw(); });
+
+        if (currentState === STATE.WARNING) {
+            warningTimer--;
+            if (warningTimer % 30 < 15) { 
+                ctx.fillStyle = '#ff0000'; ctx.font = 'bold 8vw Orbitron'; ctx.textAlign = 'center'; 
+                ctx.fillText('WARNING!!', WIDTH/2, HEIGHT/2); 
+            }
+            if (warningTimer <= 0) spawnBoss();
+        }
+
+        player.update(); player.draw();
+        drones.forEach(d => { d.update(); d.draw(); });
+
+        expGems.forEach((gem, idx) => {
+            gem.update(); gem.draw();
+            if (gem.y > HEIGHT) { expGems.splice(idx, 1); return; }
+            if (checkCollision(player, gem, true)) {
+                player.gainExp(1); expGems.splice(idx, 1);
+            }
+        });
+
+        cores.forEach((core, idx) => {
+            core.update(); core.draw();
+            if (core.y > HEIGHT) { cores.splice(idx, 1); return; }
+            if (checkCollision(player, core, true)) {
+                player.gainChips(1); cores.splice(idx, 1);
+            }
+        });
+
+        items.forEach((item, idx) => {
+            item.update(); item.draw();
+            if (item.y > HEIGHT) { items.splice(idx, 1); return; }
+            if (checkCollision(player, item, true)) {
+                items.splice(idx, 1);
+                if(item.type === 'magnet') {
+                    playSound('levelup');
+                    expGems.forEach(g => { g.x = player.x+player.width/2; g.y = player.y+player.height/2; });
+                } else if(item.type === 'bomb') {
+                    killAllEnemies();
                 }
             }
         });
-    });
 
-    if (boss && currentState === STATE.BOSS_FIGHT) {
-        boss.update(); boss.draw();
-        bullets.forEach((b, bIdx) => {
-            if (b.piercing && b.hitSet.has(boss)) return; 
-            if (checkCollision(boss, b)) {
-                if (b.piercing) b.hitSet.add(boss); else bullets.splice(bIdx, 1);
-                createExplosion(Math.max(boss.x, Math.min(b.x, boss.x+boss.width)), b.y, '#fff', 2);
-                boss.takeDamage(b.damage);
-                boss.hitFlashTimer = 3; // Boss 受擊閃白
+        bullets.forEach((b, bIdx) => { b.update(); b.draw(); if (b.y + b.height < -100 || b.x < -100 || b.x > WIDTH + 100) bullets.splice(bIdx, 1); });
+        enemyBullets.forEach((eb, index) => {
+            eb.update(); eb.draw();
+            if (eb.y > HEIGHT || eb.x < 0 || eb.x > WIDTH) { enemyBullets.splice(index, 1); return; }
+            if (checkCollision(player, eb, true, true)) {
+                enemyBullets.splice(index, 1); player.takeDamage();
             }
         });
-        if (checkCollision(boss, player, false, true)) player.takeDamage();
-    }
 
-    particles.forEach((p, idx) => { p.update(); p.draw(); if (p.alpha <= 0) particles.splice(idx, 1); });
-    shockwaves.forEach((sw, idx) => { sw.update(); sw.draw(); if (sw.alpha <= 0) shockwaves.splice(idx, 1); });
+        if (currentState === STATE.PLAYING) {
+            let baseRate = 12 - currentStage; // 越來越密
+            let spawnRate = Math.max(2, baseRate - Math.floor(score / 1500)); 
+            if (frameCount % spawnRate === 0) enemies.push(new Enemy());
+        }
+
+        enemies.forEach((enemy, eIdx) => {
+            enemy.update(); enemy.draw();
+            if (enemy.y > HEIGHT) { enemies.splice(eIdx, 1); return; }
+
+            if (checkCollision(enemy, player, false, true)) {
+                createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.color);
+                enemies.splice(eIdx, 1); player.takeDamage();
+            }
+
+            bullets.forEach((b, bIdx) => {
+                if (b.piercing && b.hitSet.has(enemy)) return; 
+                if (checkCollision(enemy, b)) {
+                    if (b.piercing) b.hitSet.add(enemy); else bullets.splice(bIdx, 1); 
+                    enemy.hp -= b.damage; 
+                    enemy.hitFlashTimer = 3; 
+                    createExplosion(b.x, b.y, '#fff', 2);
+                    if (enemy.hp <= 0) {
+                        expGems.push(new ExpGem(enemy.x + enemy.width/2, enemy.y + enemy.height/2));
+                        
+                        // 10% 機率掉落量子核心
+                        if(Math.random() < 0.1) {
+                            let count = Math.floor(Math.random() * 3) + 1; // 隨機掉落 1~3 個
+                            for(let i=0; i<count; i++) {
+                                cores.push(new QuantumCore(enemy.x + enemy.width/2, enemy.y + enemy.height/2));
+                            }
+                        }
+
+                        createExplosion(enemy.x + enemy.width/2, enemy.y + enemy.height/2, enemy.color, 12);
+                        enemies.splice(eIdx, 1); addScore(10);
+                        
+                        player.energy = Math.min(player.maxEnergy, player.energy + 2);
+                        document.getElementById('energy-bar').style.width = player.energy + '%';
+                        
+                        if(Math.random() < 0.02) {
+                            items.push(new Item(enemy.x + enemy.width/2, enemy.y + enemy.height/2, Math.random() < 0.5 ? 'magnet':'bomb'));
+                        }
+                    }
+                }
+            });
+        });
+
+        if (boss && currentState === STATE.BOSS_FIGHT) {
+            boss.update(); boss.draw();
+            bullets.forEach((b, bIdx) => {
+                if (!boss) return; // 如果 Boss 在同一幀已被擊倒，跳過後端判定
+                if (b.piercing && b.hitSet.has(boss)) return; 
+                if (checkCollision(boss, b)) {
+                    if (b.piercing) b.hitSet.add(boss); else bullets.splice(bIdx, 1);
+                    createExplosion(Math.max(boss.x, Math.min(b.x, boss.x+boss.width)), b.y, '#fff', 2);
+                    boss.hitFlashTimer = 3; 
+                    boss.takeDamage(b.damage);
+                }
+            });
+            if (boss && checkCollision(boss, player, false, true)) player.takeDamage();
+        }
+
+        particles.forEach((p, idx) => { p.update(); p.draw(); if (p.alpha <= 0) particles.splice(idx, 1); });
+        shockwaves.forEach((sw, idx) => { sw.update(); sw.draw(); if (sw.alpha <= 0) shockwaves.splice(idx, 1); });
+    } catch (e) {
+        log(`CRASH in animate loop: ${e.message}`, 'CRITICAL');
+        cancelAnimationFrame(animationId);
+        alert(`遊戲循環崩潰：${e.message}\n請查看控制台獲取詳細日誌。`);
+        throw e;
+    }
 }
 
 startBtn.addEventListener('click', () => { startScreen.classList.remove('active'); initGame(); });

@@ -1,12 +1,18 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>終極雷電突擊戰 - Roguelike Evolution</title>
+    <title>虛空收割者：天頂突擊 - Void Harvester</title>
+    <!-- 縮略圖與品牌優化 -->
+    <link rel="icon" type="image/png" href="poster.png">
+    <meta property="og:image" content="poster.png">
+    <meta name="twitter:card" content="summary_large_image">
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
@@ -21,13 +27,23 @@
             <!-- HUD 介面 -->
             <div id="hud">
                 <div class="hud-item hud-box">STAGE <span id="stage-display">1</span></div>
+                <div class="hud-item hud-box" style="color:#00f2fe; border-color:#00f2fe;">CHIPS: <span id="chips-display">0</span></div>
                 <div class="hud-item hud-box">SCORE: <span id="score">0</span></div>
                 <div class="hud-item hud-box">HP: <span id="lives">❤️❤️❤️</span></div>
-                <div class="hud-item hud-box" id="weapon-display">WEAPON: <span id="weapon-type" style="color: #ffff00">SPREAD</span> <span id="weapon-level">Lv.1</span></div>
-                <div class="hud-item hud-box" id="auto-display" style="cursor: pointer; color: #aaa;" onclick="toggleAutoMode()">AUTO: OFF (F)</div>
-                <div class="hud-item hud-box">ENERGY: 
-                    <div style="display:inline-block; width:100px; height:8px; border:1px solid #444; vertical-align:middle; margin-left:5px;">
-                        <div id="energy-bar" style="width:0%; height:100%; background:linear-gradient(90deg, #ff007f, #ffcc00); box-shadow:0 0 10px #ff007f;"></div>
+                <div class="hud-item hud-box" id="weapon-display">WEAPON: <span id="weapon-type"
+                        style="color: #ffff00">SPREAD</span> <span id="weapon-level">Lv.1</span></div>
+                <div class="hud-item hud-box" id="auto-display" style="cursor: pointer; color: #aaa;"
+                    onclick="toggleAutoMode()">AUTO: OFF (F)</div>
+                <div class="hud-item hud-box" id="mini-display" style="cursor: pointer; color: #0df;"
+                    onclick="toggleMiniMode()">🎈 小窗模式 (M)</div>
+                <div class="hud-item hud-box" id="retreat-display" style="cursor: pointer; color: #ff3333; border-color: #ff3333;"
+                    onclick="retreatToBase()">🚀 回港 (R)</div>
+                <div class="hud-item hud-box">ENERGY:
+                    <div
+                        style="display:inline-block; width:100px; height:8px; border:1px solid #444; vertical-align:middle; margin-left:5px;">
+                        <div id="energy-bar"
+                            style="width:0%; height:100%; background:linear-gradient(90deg, #ff007f, #ffcc00); box-shadow:0 0 10px #ff007f;">
+                        </div>
                     </div>
                 </div>
             </div>
@@ -38,9 +54,9 @@
                     <div id="boss-hp-bar"></div>
                 </div>
             </div>
-            
+
             <div id="start-screen" class="screen active">
-                <h1 class="glitch-text" data-text="終極雷電">終極雷電</h1>
+                <h1 class="glitch-text" data-text="虛空收割者">虛空收割者</h1>
                 <p>按下鍵盤 [ F ] 鍵或是點擊左上角，可啟動/關閉自動狩獵 AI</p>
                 <p>按下鍵盤 [ 空白鍵 ] 可施放毀滅性終極大招 (需集滿能量)！</p>
                 <p>子彈為全自動連發！請專心操控戰機與收集寶石即可</p>
@@ -50,6 +66,54 @@
 
                 </div>
                 <button id="start-btn">開始第一關</button>
+                <button id="hangar-btn" style="background-color: #ff00ff; margin-top: 20px; box-shadow: 0 0 20px rgba(255, 0, 255, 0.5);">進入機庫 (HANGAR)</button>
+            </div>
+
+            <!-- 機庫 (Hangar) 介面 -->
+            <div id="hangar-screen" class="screen">
+                <h2 style="color: #ff00ff; font-size: 4vw; margin-bottom: 20px; text-shadow: 0 0 15px #ff00ff;">機庫 HANGAR - 僚機升級</h2>
+                <p style="font-size: 24px; color: #00ffff; font-weight: bold; margin-bottom: 40px;">目前量子晶片: <span id="hangar-chips">0</span></p>
+                
+                <div id="hangar-cards-container" style="display: flex; gap: 20px; width: 90%; max-width: 1000px; justify-content: center;">
+                    <div class="upgrade-card hangar-card" onclick="upgradeDrone('pulse')">
+                        <div class="card-icon">🔴</div>
+                        <div class="card-title">脈衝火炮僚機 <span id="pulse-lv" style="color: #ffff00;">Lv.0</span></div>
+                        <div class="card-desc">鎖定最近的敵人並進行高火力射擊。<br><br>升級花費: <span id="pulse-cost" style="color: #00ffff; font-weight:bold;">100</span> 晶片</div>
+                    </div>
+                    <div class="upgrade-card hangar-card" onclick="upgradeDrone('aegis')">
+                        <div class="card-icon">🛡️</div>
+                        <div class="card-title">神盾防禦僚機 <span id="aegis-lv" style="color: #ffff00;">Lv.0</span></div>
+                        <div class="card-desc">生成高能雷射連線護盾，抵擋子彈與撞擊。<br><br>升級花費: <span id="aegis-cost" style="color: #00ffff; font-weight:bold;">100</span> 晶片</div>
+                    </div>
+                    <div class="upgrade-card hangar-card" onclick="upgradeDrone('collector')">
+                        <div class="card-icon">🟢</div>
+                        <div class="card-title">採集支援僚機 <span id="collector-lv" style="color: #ffff00;">Lv.0</span></div>
+                        <div class="card-desc">擴大全圖吸寶範圍，定時生成核彈與磁鐵。<br><br>升級花費: <span id="collector-cost" style="color: #00ffff; font-weight:bold;">100</span> 晶片</div>
+                    </div>
+                </div>
+                <button id="hangar-back-btn" class="retry-btn">返回作戰室</button>
+            </div>
+
+            <!-- 暫停選單 (Pause) 介面 -->
+            <div id="pause-screen" class="screen">
+                <h2 style="color: #66fcf1; font-size: 5vw; text-shadow: 0 0 15px #66fcf1;">作戰暫停</h2>
+                <div style="display: flex; gap: 20px;">
+                    <button class="retry-btn" onclick="resumeGame()">繼續戰鬥 (Esc)</button>
+                    <button style="background-color: #ff3333;" onclick="retreatToBase()">撤退回港 (R)</button>
+                </div>
+            </div>
+
+            <!-- 自定義確認彈窗 -->
+            <div id="confirm-popup" class="screen">
+                <div class="confirm-card">
+                    <div id="confirm-icon" style="font-size: 50px; margin-bottom: 20px; filter: drop-shadow(0 0 10px #00f2fe);">📡</div>
+                    <h2 id="confirm-title" style="color: #00f2fe; text-shadow: 0 0 10px #00f2fe; font-size: 28px; margin-bottom: 15px;">戰略撤退確認</h2>
+                    <p id="confirm-msg" style="color: #8892b0; font-size: 18px; line-height: 1.6; margin-bottom: 30px;"></p>
+                    <div style="display: flex; gap: 15px; width: 100%; justify-content: center;">
+                        <button id="confirm-yes" class="retry-btn" style="background: linear-gradient(135deg, #ff007f 0%, #ff003c 100%); border-color: #ff007f; flex: 1;">執行撤退 (R)</button>
+                        <button id="confirm-no" class="retry-btn" style="background: #1a1a1a; color: #aaa; border-color: #333; flex: 1;">保持作戰 (ESC)</button>
+                    </div>
+                </div>
             </div>
 
             <!-- Roguelike 升級 UI -->
@@ -78,4 +142,5 @@
 
     <script src="script.js"></script>
 </body>
+
 </html>
