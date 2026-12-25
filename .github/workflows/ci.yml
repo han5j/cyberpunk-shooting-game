@@ -1,0 +1,36 @@
+name: CI Check
+
+on:
+  push:
+    branches: [ master, main ]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check JS modules & Electron wrapper
+        run: |
+          node --check js/config.js js/i18n.js js/storage.js js/audio.js js/renderer.js js/game.js electron/main.js electron/preload.js electron/steam-bridge.js
+      - name: Verify i18n key parity
+        run: |
+          node -e "
+          const fs = require('fs');
+          const code = fs.readFileSync('js/i18n.js', 'utf8');
+          const fn = new Function(code + '; return I18N_DICT;');
+          const dict = fn();
+          const langs = Object.keys(dict);
+          const baseKeys = Object.keys(dict['zh-TW']);
+          let failed = false;
+          for (const lang of langs) {
+            for (const k of baseKeys) {
+              if (!(k in dict[lang])) { console.error('Missing key', lang, k); failed = true; }
+            }
+          }
+          if (failed) process.exit(1);
+          console.log('i18n parity OK:', langs.join(', '), '(' + baseKeys.length + ' keys each)');
+          "

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+steam_appid.txt
+.env
+.DS_Store
+Thumbs.db
+*.log

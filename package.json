@@ -1,0 +1,46 @@
+{
+  "name": "void-harvester-steam",
+  "version": "2.5.0",
+  "description": "虛空收割者：天頂突擊 - Cyberpunk Bullet-Heaven Roguelike Shooter (Web & Steam Desktop Edition)",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "web": "python3 -m http.server 8080",
+    "check": "node --check js/config.js js/i18n.js js/storage.js js/audio.js js/renderer.js js/game.js electron/main.js electron/preload.js electron/steam-bridge.js",
+    "build:win": "electron-builder --win nsis portable",
+    "build:mac": "electron-builder --mac dmg zip",
+    "build:linux": "electron-builder --linux AppImage tar.gz"
+  },
+  "build": {
+    "appId": "com.han5j.voidharvester",
+    "productName": "Void Harvester",
+    "files": [
+      "index.html",
+      "style.css",
+      "poster.png",
+      "js/**/*",
+      "electron/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": ["nsis", "portable"]
+    },
+    "mac": {
+      "category": "public.app-category.action-games",
+      "target": ["dmg", "zip"]
+    },
+    "linux": {
+      "category": "Game",
+      "target": ["AppImage", "tar.gz"]
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "optionalDependencies": {
+    "steamworks.js": "^0.4.0"
+  }
+}
